@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Commerce Admin Panel</title>
+    <!-- Tailwind CSS for Premium UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Firebase SDKs (Compat version for Vanilla JS) -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .hidden { display: none !important; }
+        .toast { transition: opacity 0.3s ease-in-out; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
+        
+        .glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2"></div>
+
+    <!-- Login Screen -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center bg-gray-100">
+        <div class="max-w-md w-full bg-white rounded-xl shadow-lg p-8">
+            <div class="text-center mb-8">
+                <h2 class="text-3xl font-bold text-gray-900">Admin Login</h2>
+                <p class="text-gray-500 mt-2">Sign in to manage your store</p>
+            </div>
+            <form id="login-form" class="space-y-6">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Email</label>
+                    <input type="email" id="admin-email" required class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 transition-colors">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Password</label>
+                    <input type="password" id="admin-password" required class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 transition-colors">
+                </div>
+                <button type="submit" class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors">
+                    Sign In
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Admin Dashboard (Hidden by default) -->
+    <div id="admin-dashboard" class="hidden flex h-screen overflow-hidden bg-gray-100">
+        
+        <!-- Sidebar -->
+        <aside class="w-64 bg-white shadow-md flex-shrink-0 flex flex-col hidden md:flex z-10">
+            <div class="p-6 border-b border-gray-100 flex justify-between items-center">
+                <h1 class="text-2xl font-bold text-gray-800 tracking-tight">Admin<span class="text-blue-600">Pro</span></h1>
+            </div>
+            <nav class="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
+                <a href="#" onclick="switchTab('dashboard')" class="nav-btn bg-blue-50 text-blue-700 group flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-colors" data-tab="dashboard">
+                    <i class="fas fa-home w-6 text-center mr-2"></i> Dashboard
+                </a>
+                <a href="#" onclick="switchTab('website-control')" class="nav-btn text-gray-700 hover:bg-gray-50 group flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-colors" data-tab="website-control">
+                    <i class="fas fa-globe w-6 text-center mr-2"></i> Website Control
+                </a>
+                <a href="#" onclick="switchTab('products')" class="nav-btn text-gray-700 hover:bg-gray-50 group flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-colors" data-tab="products">
+                    <i class="fas fa-box w-6 text-center mr-2"></i> Products
+                </a>
+                <a href="#" onclick="switchTab('orders')" class="nav-btn text-gray-700 hover:bg-gray-50 group flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-colors" data-tab="orders">
+                    <i class="fas fa-shopping-cart w-6 text-center mr-2"></i> Orders
+                </a>
+                <a href="#" onclick="switchTab('users')" class="nav-btn text-gray-700 hover:bg-gray-50 group flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-colors" data-tab="users">
+                    <i class="fas fa-users w-6 text-center mr-2"></i> Users
+                </a>
+            </nav>
+            <div class="p-4 border-t border-gray-100">
+                <button onclick="logoutAdmin()" class="w-full flex items-center px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                    <i class="fas fa-sign-out-alt w-6 text-center mr-2"></i> Logout
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col h-screen overflow-hidden">
+            <!-- Mobile Header -->
+            <header class="md:hidden glass border-b border-gray-200 px-4 py-3 flex justify-between items-center z-20">
+                <h1 class="text-xl font-bold text-gray-800">Admin<span class="text-blue-600">Pro</span></h1>
+                <button onclick="document.querySelector('.md\\:flex').classList.toggle('hidden')" class="text-gray-600 focus:outline-none">
+                    <i class="fas fa-bars text-xl"></i>
+                </button>
+            </header>
+
+            <!-- Scrollable Content Area -->
+            <main class="flex-1 overflow-y-auto p-4 md:p-8 w-full max-w-7xl mx-auto relative">
+                
+                <!-- Tab: Dashboard -->
+                <div id="tab-dashboard" class="tab-content block">
+                    <h2 class="text-2xl font-semibold mb-6">Overview</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                            <div class="text-gray-500 text-sm font-medium mb-1">Total Products</div>
+                            <div class="text-3xl font-bold text-gray-800" id="stat-products">0</div>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                            <div class="text-gray-500 text-sm font-medium mb-1">Total Orders</div>
+                            <div class="text-3xl font-bold text-gray-800" id="stat-orders">0</div>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                            <div class="text-gray-500 text-sm font-medium mb-1">Total Users</div>
+                            <div class="text-3xl font-bold text-gray-800" id="stat-users">0</div>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                            <div class="text-gray-500 text-sm font-medium mb-1">Revenue</div>
+                            <div class="text-3xl font-bold text-gray-800" id="stat-revenue">₹0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Website Control -->
+                <div id="tab-website-control" class="tab-content hidden space-y-8">
+                    <h2 class="text-2xl font-semibold mb-6">Website Control</h2>
+                    
+                    <!-- Logo Setup -->
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <h3 class="text-lg font-medium mb-4 border-b pb-2">Website Logo</h3>
+                        <div class="flex gap-4">
+                            <input type="url" id="logo-url" placeholder="Enter Logo URL" class="flex-1 px-4 py-2 border rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                            <button onclick="saveLogo()" class="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700">Save</button>
+                        </div>
+                        <div class="mt-4"><img id="current-logo" src="" alt="Current Logo" class="h-12 hidden object-contain"></div>
+                    </div>
+
+                    <!-- Banners Setup -->
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <h3 class="text-lg font-medium mb-4 border-b pb-2">Banners (Slider)</h3>
+                        <div class="flex gap-4 mb-4">
+                            <input type="url" id="banner-url" placeholder="Enter Banner Image URL" class="flex-1 px-4 py-2 border rounded-lg">
+                            <button onclick="addBanner()" class="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700">Add</button>
+                        </div>
+                        <ul id="banner-list" class="space-y-3"></ul>
+                    </div>
+
+                    <!-- Categories & Sections Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Categories -->
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                            <h3 class="text-lg font-medium mb-4 border-b pb-2">Categories</h3>
+                            <div class="flex gap-2 mb-4">
+                                <input type="text" id="category-name" placeholder="Category Name" class="flex-1 px-4 py-2 border rounded-lg">
+                                <button onclick="addCategory()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">Add</button>
+                            </div>
+                            <ul id="category-list" class="space-y-2 max-h-48 overflow-y-auto"></ul>
+                        </div>
+
+                        <!-- Sections -->
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                            <h3 class="text-lg font-medium mb-4 border-b pb-2">Home Sections</h3>
+                            <div class="flex gap-2 mb-4">
+                                <input type="text" id="section-name" placeholder="e.g. Trending, Top Selling" class="flex-1 px-4 py-2 border rounded-lg">
+                                <button onclick="addSection()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">Add</button>
+                            </div>
+                            <ul id="section-list" class="space-y-2 max-h-48 overflow-y-auto"></ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Products -->
+                <div id="tab-products" class="tab-content hidden space-y-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-semibold">Products Management</h2>
+                        <button onclick="openProductModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center">
+                            <i class="fas fa-plus mr-2"></i> Add Product
+                        </button>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 mb-6 flex gap-4">
+                        <div class="relative flex-1">
+                            <i class="fas fa-search absolute left-3 top-3 text-gray-400"></i>
+                            <input type="text" id="search-product" placeholder="Search products..." class="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-blue-500 focus:border-blue-500" onkeyup="filterProducts()">
+                        </div>
+                        <select id="filter-category" class="border rounded-lg px-4 py-2" onchange="filterProducts()">
+                            <option value="">All Categories</option>
+                        </select>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-50 border-b border-gray-100 text-sm text-gray-600 uppercase">
+                                        <th class="p-4 font-medium">Image</th>
+                                        <th class="p-4 font-medium">Title</th>
+                                        <th class="p-4 font-medium">Category/Section</th>
+                                        <th class="p-4 font-medium">Price</th>
+                                        <th class="p-4 font-medium text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="product-table-body" class="text-sm divide-y divide-gray-100">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Orders -->
+                <div id="tab-orders" class="tab-content hidden">
+                    <h2 class="text-2xl font-semibold mb-6">Order Management</h2>
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-50 border-b border-gray-100 text-sm text-gray-600 uppercase">
+                                        <th class="p-4 font-medium">Order ID</th>
+                                        <th class="p-4 font-medium">Customer Details</th>
+                                        <th class="p-4 font-medium">Product</th>
+                                        <th class="p-4 font-medium">Date</th>
+                                        <th class="p-4 font-medium">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="orders-table-body" class="text-sm divide-y divide-gray-100">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Users -->
+                <div id="tab-users" class="tab-content hidden">
+                    <h2 class="text-2xl font-semibold mb-6">Registered Users</h2>
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-50 border-b border-gray-100 text-sm text-gray-600 uppercase">
+                                        <th class="p-4 font-medium">User ID</th>
+                                        <th class="p-4 font-medium">Name</th>
+                                        <th class="p-4 font-medium">Mobile</th>
+                                        <th class="p-4 font-medium">Address</th>
+                                        <th class="p-4 font-medium">Total Orders</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="users-table-body" class="text-sm divide-y divide-gray-100">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Add/Edit Product Modal -->
+    <div id="product-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center overflow-y-auto pt-10 pb-10">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl p-6 mx-4 relative">
+            <button onclick="closeProductModal()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
+                <i class="fas fa-times text-xl"></i>
+            </button>
+            <h2 class="text-xl font-bold mb-6" id="modal-title">Add New Product</h2>
+            <form id="product-form" class="space-y-4">
+                <input type="hidden" id="prod-id">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Product Title</label>
+                    <input type="text" id="prod-title" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Image URLs (comma separated for slider)</label>
+                    <textarea id="prod-images" rows="2" required placeholder="https://img1.jpg, https://img2.jpg" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg"></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Description</label>
+                    <textarea id="prod-desc" rows="3" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">MRP Price (₹)</label>
+                        <input type="number" id="prod-price" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Discount Price (₹)</label>
+                        <input type="number" id="prod-discount" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Category</label>
+                        <select id="prod-category" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg">
+                            <!-- Populated dynamically -->
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Home Section</label>
+                        <select id="prod-section" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg">
+                            <option value="">None</option>
+                            <!-- Populated dynamically -->
+                        </select>
+                    </div>
+                </div>
+                <div class="pt-4 flex justify-end gap-3">
+                    <button type="button" onclick="closeProductModal()" class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Save Product</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Firebase Logic & Admin Scripts -->
+    <script>
+        // ==========================================
+        // 1. FIREBASE INITIALIZATION
+        // ==========================================
+        const firebaseConfig = {
+  apiKey: "AIzaSyDlBCUJnSXKT4L-x9Gqcvl60W_n2L5YJzk",
+  authDomain: "watch-b9524.firebaseapp.com",
+  databaseURL: "https://watch-b9524-default-rtdb.firebaseio.com",
+  projectId: "watch-b9524",
+  storageBucket: "watch-b9524.firebasestorage.app",
+  messagingSenderId: "921863143222",
+  appId: "1:921863143222:web:a558e6d5f364eb3d0f3d97"
+};
+
+        // Initialize Firebase
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const auth = firebase.auth();
+        const db = firebase.database();
+
+        // ==========================================
+        // 2. AUTHENTICATION LOGIC
+        // ==========================================
+        const loginForm = document.getElementById('login-form');
+        const loginScreen = document.getElementById('login-screen');
+        const adminDashboard = document.getElementById('admin-dashboard');
+
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                // User is signed in
+                loginScreen.classList.add('hidden');
+                adminDashboard.classList.remove('hidden');
+                initAdminData();
+            } else {
+                // No user
+                loginScreen.classList.remove('hidden');
+                adminDashboard.classList.add('hidden');
+            }
+        });
+
+        loginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('admin-email').value;
+            const password = document.getElementById('admin-password').value;
+            
+            auth.signInWithEmailAndPassword(email, password)
+                .then(() => showToast('Login Successful!', 'success'))
+                .catch(error => showToast(error.message, 'error'));
+        });
+
+        function logoutAdmin() {
+            auth.signOut().then(() => showToast('Logged out successfully', 'success'));
+        }
+
+        // ==========================================
+        // 3. UI HELPERS
+        // ==========================================
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? 'bg-green-500' : 'bg-red-500';
+            toast.className = `${bgColor} text-white px-6 py-3 rounded-lg shadow-lg flex items-center gap-3 transform translate-y-[-20px] opacity-0 transition-all duration-300 z-50`;
+            toast.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'}"></i> ${message}`;
+            container.appendChild(toast);
+            
+            setTimeout(() => { toast.classList.remove('translate-y-[-20px]', 'opacity-0'); }, 10);
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-blue-50', 'text-blue-700');
+                btn.classList.add('text-gray-700');
+            });
+            const activeBtn = document.querySelector(`.nav-btn[data-tab="${tabId}"]`);
+            if(activeBtn) {
+                activeBtn.classList.remove('text-gray-700');
+                activeBtn.classList.add('bg-blue-50', 'text-blue-700');
+            }
+        }
+
+        // ==========================================
+        // 4. DATA MANAGEMENT (CRUD)
+        // ==========================================
+        let globalCategories = {};
+        let globalSections = {};
+        let globalProducts = {};
+
+        function initAdminData() {
+            // Settings - Logo
+            db.ref('settings/logo').on('value', snap => {
+                const url = snap.val();
+                if(url) {
+                    document.getElementById('logo-url').value = url;
+                    const img = document.getElementById('current-logo');
+                    img.src = url;
+                    img.classList.remove('hidden');
+                }
+            });
+
+            // Banners
+            db.ref('banners').on('value', snap => {
+                const list = document.getElementById('banner-list');
+                list.innerHTML = '';
+                snap.forEach(child => {
+                    list.innerHTML += `
+                        <li class="flex justify-between items-center bg-gray-50 p-3 rounded border">
+                            <img src="${child.val()}" class="h-10 w-20 object-cover rounded">
+                            <button onclick="deleteData('banners/${child.key}')" class="text-red-500 hover:text-red-700"><i class="fas fa-trash"></i></button>
+                        </li>`;
+                });
+            });
+
+            // Categories
+            db.ref('categories').on('value', snap => {
+                globalCategories = snap.val() || {};
+                const list = document.getElementById('category-list');
+                const pSelect = document.getElementById('prod-category');
+                const fSelect = document.getElementById('filter-category');
+                list.innerHTML = '';
+                pSelect.innerHTML = '<option value="">Select Category</option>';
+                fSelect.innerHTML = '<option value="">All Categories</option>';
+                
+                snap.forEach(child => {
+                    list.innerHTML += `<li class="flex justify-between p-2 bg-gray-50 rounded border"><span>${child.val()}</span> <button onclick="deleteData('categories/${child.key}')" class="text-red-500"><i class="fas fa-trash"></i></button></li>`;
+                    pSelect.innerHTML += `<option value="${child.key}">${child.val()}</option>`;
+                    fSelect.innerHTML += `<option value="${child.key}">${child.val()}</option>`;
+                });
+            });
+
+            // Sections
+            db.ref('sections').on('value', snap => {
+                globalSections = snap.val() || {};
+                const list = document.getElementById('section-list');
+                const pSelect = document.getElementById('prod-section');
+                list.innerHTML = '';
+                pSelect.innerHTML = '<option value="">None</option>';
+                
+                snap.forEach(child => {
+                    list.innerHTML += `<li class="flex justify-between p-2 bg-gray-50 rounded border"><span>${child.val()}</span> <button onclick="deleteData('sections/${child.key}')" class="text-red-500"><i class="fas fa-trash"></i></button></li>`;
+                    pSelect.innerHTML += `<option value="${child.key}">${child.val()}</option>`;
+                });
+            });
+
+            // Products
+            db.ref('products').on('value', snap => {
+                globalProducts = snap.val() || {};
+                document.getElementById('stat-products').innerText = Object.keys(globalProducts).length;
+                renderProducts();
+            });
+
+            // Orders
+            db.ref('orders').on('value', snap => {
+                const tbody = document.getElementById('orders-table-body');
+                tbody.innerHTML = '';
+                let totalRevenue = 0;
+                let count = 0;
+                
+                snap.forEach(child => {
+                    const order = child.val();
+                    count++;
+                    totalRevenue += parseInt(order.price || 0);
+                    
+                    const date = new Date(order.timestamp).toLocaleString();
+                    const statusColors = {
+                        'Pending': 'bg-yellow-100 text-yellow-800',
+                        'Shipped': 'bg-blue-100 text-blue-800',
+                        'Delivered': 'bg-green-100 text-green-800'
+                    };
+                    const badge = statusColors[order.status] || 'bg-gray-100 text-gray-800';
+
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-gray-50 transition-colors">
+                            <td class="p-4 border-b border-gray-100 font-medium text-xs">${child.key}</td>
+                            <td class="p-4 border-b border-gray-100">
+                                <div>${order.userName}</div>
+                                <div class="text-xs text-gray-500">${order.mobile}</div>
+                                <div class="text-xs text-gray-500 truncate w-48" title="${order.address}">${order.address}</div>
+                            </td>
+                            <td class="p-4 border-b border-gray-100">
+                                <div class="font-medium">${order.productTitle}</div>
+                                <div class="text-blue-600 font-bold">₹${order.price}</div>
+                            </td>
+                            <td class="p-4 border-b border-gray-100 text-xs text-gray-500">${date}</td>
+                            <td class="p-4 border-b border-gray-100">
+                                <select onchange="updateOrderStatus('${child.key}', this.value)" class="text-xs rounded-full px-3 py-1 font-semibold border-0 ${badge} cursor-pointer focus:ring-0">
+                                    <option value="Pending" ${order.status==='Pending'?'selected':''}>Pending</option>
+                                    <option value="Shipped" ${order.status==='Shipped'?'selected':''}>Shipped</option>
+                                    <option value="Delivered" ${order.status==='Delivered'?'selected':''}>Delivered</option>
+                                </select>
+                            </td>
+                        </tr>
+                    `;
+                });
+                document.getElementById('stat-orders').innerText = count;
+                document.getElementById('stat-revenue').innerText = '₹' + totalRevenue.toLocaleString('en-IN');
+            });
+
+            // Users
+            db.ref('users').on('value', snap => {
+                const tbody = document.getElementById('users-table-body');
+                tbody.innerHTML = '';
+                let count = 0;
+                
+                snap.forEach(child => {
+                    const user = child.val();
+                    count++;
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-gray-50 transition-colors">
+                            <td class="p-4 border-b border-gray-100 text-xs font-mono text-gray-500">${child.key}</td>
+                            <td class="p-4 border-b border-gray-100 font-medium">${user.name || 'N/A'}</td>
+                            <td class="p-4 border-b border-gray-100">${user.mobile || 'N/A'}</td>
+                            <td class="p-4 border-b border-gray-100 text-sm">${user.city || ''}, ${user.state || ''}</td>
+                            <td class="p-4 border-b border-gray-100 font-bold">${user.totalOrders || 0}</td>
+                        </tr>
+                    `;
+                });
+                document.getElementById('stat-users').innerText = count;
+            });
+        }
+
+        // --- Writers ---
+        function saveLogo() {
+            const url = document.getElementById('logo-url').value;
+            if(!url) return showToast('Please enter URL', 'error');
+            db.ref('settings/logo').set(url).then(() => showToast('Logo Saved!'));
+        }
+
+        function addBanner() {
+            const url = document.getElementById('banner-url').value;
+            if(!url) return showToast('Please enter URL', 'error');
+            db.ref('banners').push(url).then(() => {
+                document.getElementById('banner-url').value = '';
+                showToast('Banner Added!');
+            });
+        }
+
+        function addCategory() {
+            const name = document.getElementById('category-name').value;
+            if(!name) return showToast('Enter name', 'error');
+            db.ref('categories').push(name).then(() => {
+                document.getElementById('category-name').value = '';
+                showToast('Category Added!');
+            });
+        }
+
+        function addSection() {
+            const name = document.getElementById('section-name').value;
+            if(!name) return showToast('Enter name', 'error');
+            db.ref('sections').push(name).then(() => {
+                document.getElementById('section-name').value = '';
+                showToast('Section Added!');
+            });
+        }
+
+        function deleteData(path) {
+            if(confirm('Are you sure you want to delete this?')) {
+                db.ref(path).remove().then(() => showToast('Deleted successfully'));
+            }
+        }
+
+        // ==========================================
+        // 5. PRODUCT MANAGEMENT
+        // ==========================================
+        function openProductModal(id = null) {
+            document.getElementById('product-modal').classList.remove('hidden');
+            const form = document.getElementById('product-form');
+            form.reset();
+            document.getElementById('prod-id').value = '';
+            document.getElementById('modal-title').innerText = 'Add New Product';
+
+            if(id && globalProducts[id]) {
+                const p = globalProducts[id];
+                document.getElementById('modal-title').innerText = 'Edit Product';
+                document.getElementById('prod-id').value = id;
+                document.getElementById('prod-title').value = p.title;
+                document.getElementById('prod-images').value = p.images.join(', ');
+                document.getElementById('prod-desc').value = p.description;
+                document.getElementById('prod-price').value = p.price;
+                document.getElementById('prod-discount').value = p.discountPrice;
+                document.getElementById('prod-category').value = p.categoryId;
+                document.getElementById('prod-section').value = p.sectionId || '';
+            }
+        }
+
+        function closeProductModal() {
+            document.getElementById('product-modal').classList.add('hidden');
+        }
+
+        document.getElementById('product-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const id = document.getElementById('prod-id').value;
+            const imagesStr = document.getElementById('prod-images').value;
+            
+            const productData = {
+                title: document.getElementById('prod-title').value,
+                images: imagesStr.split(',').map(url => url.trim()).filter(url => url !== ''),
+                description: document.getElementById('prod-desc').value,
+                price: parseFloat(document.getElementById('prod-price').value),
+                discountPrice: parseFloat(document.getElementById('prod-discount').value),
+                categoryId: document.getElementById('prod-category').value,
+                sectionId: document.getElementById('prod-section').value,
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            };
+
+            const ref = id ? db.ref(`products/${id}`) : db.ref('products').push();
+            ref.set(productData).then(() => {
+                showToast(id ? 'Product Updated!' : 'Product Added!');
+                closeProductModal();
+            });
+        });
+
+        function renderProducts(filterText = '', filterCat = '') {
+            const tbody = document.getElementById('product-table-body');
+            tbody.innerHTML = '';
+            
+            Object.entries(globalProducts).forEach(([id, p]) => {
+                // Filters
+                if(filterText && !p.title.toLowerCase().includes(filterText.toLowerCase())) return;
+                if(filterCat && p.categoryId !== filterCat) return;
+
+                const catName = globalCategories[p.categoryId] || 'Unknown';
+                const secName = globalSections[p.sectionId] || '-';
+                const imgUrl = p.images && p.images.length > 0 ? p.images[0] : 'https://via.placeholder.com/50';
+
+                tbody.innerHTML += `
+                    <tr class="hover:bg-gray-50 transition-colors">
+                        <td class="p-4 border-b border-gray-100"><img src="${imgUrl}" class="w-12 h-12 object-cover rounded-md shadow-sm"></td>
+                        <td class="p-4 border-b border-gray-100 font-medium">${p.title}</td>
+                        <td class="p-4 border-b border-gray-100 text-sm">
+                            <span class="bg-gray-100 px-2 py-1 rounded text-gray-600">${catName}</span>
+                            ${secName !== '-' ? `<br><span class="text-xs text-blue-500 mt-1 inline-block">${secName}</span>` : ''}
+                        </td>
+                        <td class="p-4 border-b border-gray-100">
+                            <div class="font-bold text-gray-800">₹${p.discountPrice}</div>
+                            <div class="text-xs text-gray-400 line-through">₹${p.price}</div>
+                        </td>
+                        <td class="p-4 border-b border-gray-100 text-right">
+                            <button onclick="openProductModal('${id}')" class="text-blue-500 hover:text-blue-700 mx-2 p-2"><i class="fas fa-edit"></i></button>
+                            <button onclick="deleteData('products/${id}')" class="text-red-500 hover:text-red-700 p-2"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function filterProducts() {
+            const text = document.getElementById('search-product').value;
+            const cat = document.getElementById('filter-category').value;
+            renderProducts(text, cat);
+        }
+
+        // ==========================================
+        // 6. ORDER STATUS UPDATE
+        // ==========================================
+        function updateOrderStatus(orderId, newStatus) {
+            db.ref(`orders/${orderId}/status`).set(newStatus).then(() => {
+                showToast(`Order status updated to ${newStatus}`);
+            });
+        }
+
+    </script>
+</body>
+</html>
